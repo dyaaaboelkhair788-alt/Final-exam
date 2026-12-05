@@ -1,0 +1,288 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#102b55">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Final Exams | Dyaa</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f9;color:#172554;font-family:Arial,sans-serif}
+header{background:#102b55;color:white;text-align:center;padding:28px 15px}
+header h1{font-size:32px;margin:5px}
+header p{color:#dbeafe}
+.container{max-width:850px;margin:auto;padding:18px}
+input,select{width:100%;padding:13px;margin:8px 0;border:1px solid #cbd5e1;border-radius:9px;font-size:15px}
+button,.download{background:#2563eb;color:white;border:0;padding:12px 18px;border-radius:9px;cursor:pointer;text-decoration:none;display:inline-block;margin:5px}
+.card,.panel{background:white;padding:18px;margin:14px 0;border-radius:14px;box-shadow:0 3px 12px #0001}
+h2{font-size:21px}
+.small{color:#64748b;font-size:13px}
+.hidden{display:none}
+footer{text-align:center;background:#102b55;color:white;padding:22px;margin-top:30px}
+.danger{background:#dc2626}
+</style>
+</head>
+<body>
+
+<header>
+<h1>📚 Final Exams</h1>
+<p>نماذج امتحانات الصف الثالث الإعدادي</p>
+<p>Your Success Starts Here!</p>
+</header>
+
+<div class="container">
+
+<h2>🔍 ابحث عن امتحان</h2>
+<input id="search" placeholder="اكتب اسم الامتحان أو المادة..." oninput="showExams()">
+
+<h2>📚 نماذج الامتحانات</h2>
+<div id="exams">جاري تحميل الامتحانات...</div>
+
+<div class="panel">
+<h2>🔐 دخول المسؤول - Dyaa</h2>
+<div id="login">
+<input id="email" type="email" placeholder="البريد الإلكتروني">
+<input id="password" type="password" placeholder="كلمة المرور">
+<button onclick="login()">تسجيل الدخول</button>
+</div>
+
+<div id="admin" class="hidden">
+<h3>مرحباً بك يا Dyaa 👋</h3>
+<input id="title" placeholder="اسم الامتحان">
+
+<select id="subject">
+<option>اللغة العربية</option>
+<option>اللغة الإنجليزية</option>
+<option>الرياضيات</option>
+<option>العلوم</option>
+<option>الدراسات الاجتماعية</option>
+<option>الكمبيوتر</option>
+</select>
+
+<select id="term">
+<option>الترم الأول</option>
+<option>الترم الثاني</option>
+</select>
+
+<input id="year" placeholder="السنة الدراسية مثال 2026/2027">
+<input id="governorate" placeholder="المحافظة">
+
+<label>اختر ملف الامتحان PDF:</label>
+<input id="pdf" type="file" accept="application/pdf">
+
+<button onclick="uploadExam()">📤 رفع الامتحان</button>
+<button class="danger" onclick="logout()">تسجيل الخروج</button>
+<p id="message"></p>
+</div>
+</div>
+
+</div>
+
+<footer>
+<p>Final Exams © 2026</p>
+<p>Created by Dyaa ❤️</p>
+</footer>
+
+<script>
+const SUPABASE_URL = "https://pusjcbkgleqgdxwlfehf.supabase.co";
+
+const SUPABASE_KEY = "sb_publishable_ege2FPrNRYYhrpfO7Njdnw_GBOc2vID";
+
+const db = window.supabase.createClient(
+SUPABASE_URL,
+SUPABASE_KEY
+);
+
+let exams = [];
+
+async function login(){
+const email = document.getElementById("email").value;
+const password = document.getElementById("password").value;
+
+const {data,error} = await db.auth.signInWithPassword({
+email,password
+});
+
+if(error){
+alert("فشل تسجيل الدخول: " + error.message);
+return;
+}
+
+showAdmin(true);
+alert("أهلاً بك يا Dyaa");
+}
+
+async function logout(){
+await db.auth.signOut();
+showAdmin(false);
+}
+
+function showAdmin(value){
+document.getElementById("login").classList.toggle("hidden",value);
+document.getElementById("admin").classList.toggle("hidden",!value);
+}
+
+async function uploadExam(){
+const title = document.getElementById("title").value.trim();
+const subject = document.getElementById("subject").value;
+const term = document.getElementById("term").value;
+const year = document.getElementById("year").value;
+const governorate = document.getElementById("governorate").value;
+const file = document.getElementById("pdf").files[0];
+const message = document.getElementById("message");
+
+if(!title || !file){
+alert("اكتب اسم الامتحان واختر ملف PDF");
+return;
+}
+
+if(file.type !== "application/pdf"){
+alert("من فضلك اختر ملف PDF فقط");
+return;
+}
+
+message.textContent = "جاري رفع الملف...";
+
+const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g,"_");
+const path = crypto.randomUUID() + "_" + safeName;
+
+const {error:uploadError} = await db.storage
+.from("exam-pdfs")
+.upload(path,file,{contentType:"application/pdf"});
+
+if(uploadError){
+message.textContent = "خطأ في رفع الملف: " + uploadError.message;
+return;
+}
+
+const {error:insertError} = await db
+.from("exams")
+.insert([{
+title,
+subject,
+term,
+academic_year:year,
+governorate,
+file_path:path
+}]);
+
+if(insertError){
+await db.storage.from("exam-pdfs").remove([path]);
+message.textContent = "خطأ في حفظ بيانات الامتحان: " + insertError.message;
+return;
+}
+
+message.textContent = "تم رفع الامتحان بنجاح ✅";
+document.getElementById("title").value = "";
+document.getElementById("pdf").value = "";
+
+await showExams();
+}
+
+async function showExams(){
+const container = document.getElementById("exams");
+const search = document.getElementById("search").value.trim();
+
+const {data,error} = await db
+.from("exams")
+.select("*")
+.order("created_at",{ascending:false});
+
+if(error){
+container.textContent = "تعذر تحميل الامتحانات: " + error.message;
+return;
+}
+
+exams = data || [];
+
+const filtered = exams.filter(e =>
+(e.title || "").includes(search) ||
+(e.subject || "").includes(search)
+);
+
+if(filtered.length === 0){
+container.innerHTML = "<div class='card'>لا توجد امتحانات حتى الآن.</div>";
+return;
+}
+
+container.innerHTML = "";
+
+filtered.forEach(e => {
+const {data:urlData} = db.storage
+.from("exam-pdfs")
+.getPublicUrl(e.file_path);
+
+const card = document.createElement("div");
+card.className = "card";
+
+const title = document.createElement("h3");
+title.textContent = "📄 " + e.title;
+
+const details = document.createElement("p");
+details.className = "small";
+details.textContent =
+e.subject + " | " + (e.term || "") + " | " +
+(e.academic_year || "") + " | " + (e.governorate || "");
+
+const link = document.createElement("a");
+link.className = "download";
+link.href = urlData.publicUrl;
+link.target = "_blank";
+link.rel = "noopener";
+link.download = e.title + ".pdf";
+link.textContent = "تحميل الامتحان";
+
+card.append(title,details,link);
+
+if(currentUser){
+const del = document.createElement("button");
+del.className = "danger";
+del.textContent = "حذف الامتحان";
+del.onclick = () => deleteExam(e.id,e.file_path);
+card.appendChild(del);
+}
+
+container.appendChild(card);
+});
+}
+
+let currentUser = null;
+
+async function deleteExam(id,path){
+if(!confirm("هل تريد حذف هذا الامتحان؟"))return;
+
+const {error} = await db.from("exams").delete().eq("id",id);
+
+if(error){
+alert("تعذر حذف الامتحان: " + error.message);
+return;
+}
+
+const {error:storageError} = await db.storage
+.from("exam-pdfs").remove([path]);
+
+if(storageError){
+alert("تم حذف بيانات الامتحان، لكن تعذر حذف الملف: " + storageError.message);
+}
+
+await showExams();
+}
+
+db.auth.onAuthStateChange((_event,session)=>{
+currentUser = session?.user || null;
+showAdmin(!!currentUser);
+showExams();
+});
+
+showExams();
+</script>
+<script>
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("./sw.js");
+}
+</script>
+</body>
+</html>
